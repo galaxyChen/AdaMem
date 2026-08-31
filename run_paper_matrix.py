@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Paper-experiment matrix runner.
 
-Cartesian-expand 4 methods × 4 memory models × 2 fbmodes × N stories and
+Cartesian-expand 4 methods × 2 memory models × 2 feedback modes × N stories and
 dispatch each cell to the corresponding ``run_<method>.py`` as an isolated
-subprocess. ID and FC are run **independently in every (memory_model,
-fbmode) cell** -- there is no result reuse, even though their internal
-behaviour is invariant to those dimensions.
+subprocess. Mem0 and AdaMem are evaluated for both extractors. Full Context and Ideal
+Memory are extractor-independent, so the matrix runs them only with the
+DeepSeek label used by the released reference artifacts.
 
-Cells whose three lossless artifacts (``qa_records.json``,
-``extracted_memories.jsonl``, ``recall.jsonl``) already exist are skipped
+Cells with a valid ``done.json`` marker and all listed artifacts are skipped
 (resumable). The runner does **not** mutate dataset files; it only reads
-``data/scaling/`` and writes under ``exp/paper/``.
+``data/adamem_bench/`` and writes under ``exp/main/``.
 
 Sanity-check at startup:
   - probes ``OPENAI_BASE_URL`` (chat endpoint) by sending a 1-token chat call;
@@ -20,7 +19,7 @@ Both run via :func:`AdaMem.common.sanity_check_connectivity` and hard-fail
 if either is misconfigured.
 
 Usage:
-    python run_paper_matrix.py                                # full 4×4×2 matrix
+    python run_paper_matrix.py                                # full 4×2×2 matrix
     python run_paper_matrix.py --methods adamem,m0 \\
         --memory-models deepseek-v4-flash                            # subset
     python run_paper_matrix.py --stories 1 --weeks 2 \\
@@ -47,7 +46,7 @@ from common import (  # noqa: E402
 
 
 METHODS_ALL = ("id", "fc", "m0", "adamem")
-FBMODES_ALL = ("with_gold", "verbose")
+FBMODES_ALL = ("implicit", "explicit")
 DEFAULT_MEMORY_MODELS = tuple(MEMORY_MODEL_CHOICES)  # vendor aliases
 
 ADAMEM_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -71,9 +70,9 @@ def _parse_csv(s, allowed=None, name="value"):
 
 
 def _cell_dir(method, memory_model, fbmode, story_id, out_root):
-    return paper_story_dir(
-        method, fbmode, story_id,
-        memory_model_alias=memory_model, out_root=out_root,
+    root = out_root or PAPER_EXP_ROOT
+    return os.path.join(
+        root, method.lower(), memory_model, fbmode, f"story_{story_id}"
     )
 
 
@@ -144,28 +143,28 @@ def _validate_dataset_schema(*, stories, weeks):
         rc = subprocess.run(cmd, cwd=ADAMEM_DIR).returncode
         if rc != 0:
             raise RuntimeError(
-                f"dataset schema validation failed for story_{sid}; run `python prepare_data.py "
-                "--backfill-golden --validate` or regenerate the dataset before matrix run"
+                f"dataset schema validation failed for story_{sid}; "
+                "validate or regenerate the dataset before running the matrix"
             )
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Paper-experiment 4×4×2 matrix runner (4 methods × 4 memory models × 2 fbmodes)",
+        description="Camera-ready 4×2×2 matrix runner (4 methods × 2 memory models × 2 feedback modes)",
     )
     parser.add_argument("--methods", default=",".join(METHODS_ALL),
                         help=f"Comma-separated subset of {sorted(METHODS_ALL)}")
     parser.add_argument("--memory-models", default=",".join(DEFAULT_MEMORY_MODELS),
-                        help="Comma-separated vendor aliases. Defaults to all 4 candidates.")
+                        help="Comma-separated model names. Defaults to both Camera-Ready extractors.")
     parser.add_argument("--fbmodes", default=",".join(FBMODES_ALL),
                         help=f"Comma-separated subset of {sorted(FBMODES_ALL)}")
     parser.add_argument("--stories", type=int, default=NUM_STORIES_DEFAULT)
     parser.add_argument("--story", default=None,
                         help="If set, only run this single story id (overrides --stories).")
     parser.add_argument("--weeks", type=int, default=NUM_WEEKS_DEFAULT)
-    parser.add_argument("--exp-tag", default=os.environ.get("ADAMEM_EXP_TAG", "paper"))
+    parser.add_argument("--exp-tag", default=os.environ.get("ADAMEM_EXP_TAG", "main"))
     parser.add_argument("--out-dir", default=PAPER_EXP_ROOT,
-                        help="Root output dir (default: AdaMem/exp/paper)")
+                        help="Root output dir (default: AdaMem/exp/main)")
     parser.add_argument("--parallel-experiment", type=int, default=1,
                         help="How many (method, memory_model, fbmode) cells to run in parallel. "
                              "Each cell internally runs stories sequentially.")
@@ -174,7 +173,7 @@ def main():
                              "Currently honoured by spawning N concurrent subprocesses for the "
                              "same (method, memory_model, fbmode) tuple but distinct story ids.")
     parser.add_argument("--skip-sanity-check", action="store_true",
-                        help="Skip the proxy/embedding probe at startup.")
+                        help="Skip the chat/embedding connectivity probe at startup.")
     parser.add_argument("--dry-run", action="store_true",
                         help="Only print the matrix plan, do not spawn subprocesses.")
     args = parser.parse_args()
@@ -214,7 +213,8 @@ def main():
     # --- Plan ---
     plan = []   # list of (method, memory_model, fbmode, story_id)
     for method in methods:
-        for mm in memory_models:
+        method_models = memory_models if method in {"m0", "adamem"} else ["deepseek-v4-flash"]
+        for mm in method_models:
             for fb in fbmodes:
                 for sid in stories:
                     plan.append((method, mm, fb, sid))

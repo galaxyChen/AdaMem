@@ -12,7 +12,7 @@ All questions in the same week are requested in parallel and do not share
 cross-question chat state. The weekly QA history used for analysis/writeback is
 formed by concatenating these actual snippets.
 
-The feedback string follows AdaMem.common.format_feedback (with_gold | verbose).
+The feedback string follows AdaMem.common.format_feedback (implicit | explicit).
 
 For the paper matrix, FC is run **independently in every (memory_model,
 fbmode) cell** so each cell has its own qa_records / recall.jsonl /
@@ -22,8 +22,8 @@ so ``extracted_memories.jsonl`` is created empty as a placeholder; the
 fed to the answerer (rank order = chronological).
 
 Usage:
-    python run_fc.py --story all --fbmode with_gold
-    python run_fc.py --story 1 --fbmode verbose --memory-model deepseek-v4-flash
+    python run_fc.py --story all --fbmode implicit
+    python run_fc.py --story 1 --fbmode explicit --memory-model deepseek-v4-flash
 """
 
 import argparse, gc, json, os, sys, time, traceback, subprocess
@@ -286,13 +286,13 @@ def main():
     parser.add_argument('--story', default='all', help='Story id (int) or "all"')
     parser.add_argument('--stories', type=int, default=NUM_STORIES_DEFAULT)
     parser.add_argument('--weeks', type=int, default=NUM_WEEKS_DEFAULT)
-    parser.add_argument('--fbmode', choices=['with_gold', 'verbose'], required=True)
+    parser.add_argument('--fbmode', choices=['implicit', 'explicit'], required=True)
     parser.add_argument('--memory-model', default=None,
                         help='Vendor alias for MEMORY_MODEL (FC does not actually use it for '
                              'extraction, but each cell still keeps independent artifacts).')
     parser.add_argument('--exp-tag', default=None)
     parser.add_argument('--out-dir', default=None,
-                        help='Override the paper-experiment root directory (default: AdaMem/exp/paper).')
+                        help='Override the paper-experiment root directory (default: AdaMem/exp/main).')
     parser.add_argument('--parallel', type=int, default=DEFAULT_PARALLEL)
     parser.add_argument('--no-parallel', action='store_true')
     parser.add_argument('--skip-sanity-check', action='store_true')
@@ -304,7 +304,7 @@ def main():
         os.environ['ADAMEM_EXP_TAG'] = args.exp_tag
 
     print_effective_config({"method": "FC", "fbmode": args.fbmode,
-                            "out_root": args.out_dir or "<default exp/paper>"})
+                            "out_root": args.out_dir or "<default exp/main>"})
     if not args.skip_sanity_check:
         try:
             sanity_check_connectivity()
@@ -362,7 +362,7 @@ def main():
             futures = {
                 ex.submit(_run_subprocess, sid, args.weeks, args.fbmode,
                           get_memory_model_alias(), args.out_dir or "",
-                          os.environ.get('ADAMEM_EXP_TAG', 'scaling')): sid
+                          os.environ.get('ADAMEM_EXP_TAG', 'main')): sid
                 for sid in pending
             }
             for fut in as_completed(futures):

@@ -19,8 +19,8 @@ fbmode) cell** so each cell has its own qa_records / recall.jsonl /
 extracted_memories.jsonl artifacts.
 
 Usage:
-    python run_id.py --story 1 --fbmode with_gold
-    python run_id.py --story all --fbmode verbose --memory-model deepseek-v4-flash
+    python run_id.py --story 1 --fbmode implicit
+    python run_id.py --story all --fbmode explicit --memory-model deepseek-v4-flash
 """
 
 import argparse, gc, json, os, sys, time, traceback, subprocess
@@ -84,16 +84,11 @@ def run_id_for_story(story_id, *, num_weeks, fbmode, out_dir):
     extracted_path = os.path.join(out_dir, "extracted_memories.jsonl")
     recall_path = os.path.join(out_dir, "recall.jsonl")
     if is_paper_cell_complete(out_dir):
-        # NOTE: legacy cells produced by the pre-v2 ID implementation (with
-        # ``perfect_oracle: true`` rows and an empty extracted_memories.jsonl)
-        # are NOT auto-invalidated here -- delete the cell directory manually
-        # if you want to re-run them under the new pipeline.
         print(f"  [ID/{fbmode}] story {story_id} ✓ (cached: {out_dir})")
         with open(out_path) as f:
             return json.load(f)
 
-    # Fresh run: clear any previous partial artifacts so jsonl files don't
-    # accumulate stale rows from a half-finished previous run.
+    # Start each incomplete run with an empty output set.
     for p in (out_path, extracted_path, recall_path,
               os.path.join(out_dir, "done.json")):
         if os.path.exists(p):
@@ -106,9 +101,7 @@ def run_id_for_story(story_id, *, num_weeks, fbmode, out_dir):
 
     user_id = qdrant_collection_name("id", fbmode, story_id)
     collection = user_id
-    # P0: hard-wipe the qdrant collection on disk BEFORE building the client.
-    # delete_all alone leaks vectors across runs (see debug note 2026-06-17);
-    # we now refuse to start the run if the wipe fails.
+    # Ensure that every run starts from an empty vector collection.
     purge_mem0_collection(collection)
     client = build_mem0_client(collection)
 
@@ -395,7 +388,7 @@ def main():
     parser.add_argument('--story', default='all', help='Story id (int) or "all"')
     parser.add_argument('--stories', type=int, default=NUM_STORIES_DEFAULT)
     parser.add_argument('--weeks', type=int, default=NUM_WEEKS_DEFAULT)
-    parser.add_argument('--fbmode', choices=['with_gold', 'verbose'], default='with_gold',
+    parser.add_argument('--fbmode', choices=['implicit', 'explicit'], default='implicit',
                         help='ID consumes feedback via QA writeback (same as M0); '
                              'each fbmode cell still keeps independent artifacts.')
     parser.add_argument('--memory-model', default=None,
@@ -403,14 +396,14 @@ def main():
                              'on dialogues (infer=False), but the QA writeback step uses '
                              'it for fact extraction so each cell is keyed by it.')
     parser.add_argument('--exp-tag', default=None,
-                        help='Override ADAMEM_EXP_TAG (defaults to env or "scaling").')
+                        help='Override ADAMEM_EXP_TAG (defaults to env or "main").')
     parser.add_argument('--out-dir', default=None,
                         help='Override the paper-experiment root directory (default: '
-                             'AdaMem/exp/paper).')
+                             'AdaMem/exp/main).')
     parser.add_argument('--parallel', type=int, default=DEFAULT_PARALLEL)
     parser.add_argument('--no-parallel', action='store_true')
     parser.add_argument('--skip-sanity-check', action='store_true',
-                        help='Skip the proxy / embedding connectivity probe.')
+                        help='Skip the chat / embedding connectivity probe.')
     args = parser.parse_args()
 
     if args.memory_model:
@@ -419,7 +412,7 @@ def main():
         os.environ['ADAMEM_EXP_TAG'] = args.exp_tag
 
     print_effective_config({"method": "ID", "fbmode": args.fbmode,
-                            "out_root": args.out_dir or "<default exp/paper>"})
+                            "out_root": args.out_dir or "<default exp/main>"})
     if not args.skip_sanity_check:
         try:
             sanity_check_connectivity()
@@ -477,7 +470,7 @@ def main():
             futures = {
                 ex.submit(_run_subprocess, sid, args.weeks, args.fbmode,
                           get_memory_model_alias(), args.out_dir or "",
-                          os.environ.get('ADAMEM_EXP_TAG', 'scaling')): sid
+                          os.environ.get('ADAMEM_EXP_TAG', 'main')): sid
                 for sid in pending
             }
             for fut in as_completed(futures):

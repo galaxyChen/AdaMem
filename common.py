@@ -9,7 +9,7 @@ Shared infrastructure for AdaMem experiments:
 - Progress file with cross-process lock
 - Token usage accounting
 - PREFERENCES / STORY_THEMES (re-exported from the original scaling spec)
-- Feedback formatting (with_gold | verbose) for the multi-turn QA loop
+- Feedback formatting (implicit | explicit) for the multi-turn QA loop
 - Judge wrapper
 
 This module is method-agnostic. FC / M0 / ID / AdaMem all import from here.
@@ -29,8 +29,7 @@ try:
 except Exception:
     pass
 
-# Optionally load a .env that lives next to this file (never shipped with the
-# submission). Keeps things working no matter where the entry script launches.
+# Optionally load local endpoint configuration from .env.
 try:
     from dotenv import load_dotenv
     _ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
@@ -45,30 +44,27 @@ os.environ.setdefault("MEM0_TELEMETRY", "False")
 
 # ==================== PATHS ====================
 ADAMEM_ROOT = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(ADAMEM_ROOT, "data", "scaling")
-# EXP_DIR can be overridden via env (e.g. ADAMEM_EXP_TAG=scaling_v2) so we
-# can keep historic runs in exp/scaling/ untouched while writing fresh
-# results into a sibling directory like exp/scaling_v2/. DATA_DIR stays
-# fixed -- input stories are shared.
-_EXP_TAG = os.environ.get("ADAMEM_EXP_TAG", "scaling")
+DATA_DIR = os.path.join(ADAMEM_ROOT, "data", "adamem_bench")
+# EXP_DIR can be overridden via ADAMEM_EXP_TAG while DATA_DIR remains fixed.
+_EXP_TAG = os.environ.get("ADAMEM_EXP_TAG", "main")
 EXP_DIR = os.path.join(ADAMEM_ROOT, "exp", _EXP_TAG)
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(EXP_DIR, exist_ok=True)
 
 # ==================== MODELS ====================
-# Paper-experiment routing: four LLM uses are fully decoupled, only MEMORY_MODEL
+# Paper-experiment routing: the LLM roles are decoupled, and only MEMORY_MODEL
 # is a runtime experiment dimension. See requirements.md §2 for the rationale.
 #
 #   DATA_GEN_MODEL   - prepare_data.py: stories, dialogues, QA,
 #                       golden_feedback, golden_memories, character_profiles.
-#                       Fixed across the whole 32-cell matrix so the dataset
+#                       Fixed across the whole main matrix so the dataset
 #                       itself never becomes an experiment variable.
 #   QA_ANSWER_MODEL  - The model that answers test QAs in run_id / run_fc /
 #                       run_m0 / run_adamem. Fixed across the whole matrix so
 #                       "answer quality" is held constant; the only variable is
 #                       what memories the answerer is fed.
 #   MEMORY_MODEL     - mem0 fact extraction + AdaMem policy reflection. This
-#                       *is* the experiment dimension: cycled over 4 candidates.
+#                       *is* the experiment dimension: cycled over two extractors.
 #                       Configured via env ADAMEM_MEMORY_MODEL or set_memory_model().
 #   JUDGE_MODEL      - LLM-as-judge for both "answer correct/wrong" and
 #                       post-experiment extraction/recall judging. Fixed.
@@ -128,7 +124,7 @@ def get_memory_model_alias():
     return _MEMORY_MODEL_ALIAS
 
 # ==================== DEFAULTS ====================
-NUM_STORIES_DEFAULT = 10
+NUM_STORIES_DEFAULT = 5
 NUM_WEEKS_DEFAULT = 10
 CONVS_PER_WEEK_DEFAULT = 10
 QA_PER_WEEK_DEFAULT = 10
@@ -334,11 +330,9 @@ def reset_token_usage():
         _TOKEN_USAGE.clear()
 
 # ==================== LLM CALLS ====================
-# Single source of truth for chat traffic: all chat calls go through the
-# OpenAI-compatible the chat endpoint at OPENAI_BASE_URL so every request is recorded
-# under the chat endpoint/logs/. Each call may carry a business-layer
-# ``client_metadata`` block (tag/story_id/week/kind) that the chat endpoint persists
-# to disk and uses as the record filename prefix.
+# Single source of truth for chat traffic: all chat calls use the
+# OpenAI-compatible endpoint configured by OPENAI_BASE_URL. Optional
+# ``client_metadata`` can be enabled for providers that accept extra fields.
 
 try:
     from openai import OpenAI as _OpenAIClient
@@ -444,15 +438,14 @@ def _call_chat_endpoint(model, prompt, *, max_tokens, temperature, timeout, buck
     """Chat with retry through the chat endpoint only.
 
     Either ``prompt`` (single user turn) or ``messages`` (full chat history)
-    must be provided. ``messages`` wins if both are given. No legacy endpoint
-    fallback is allowed because paper experiments require complete proxy logs.
+    must be provided. ``messages`` wins if both are given.
     """
     chat_messages = messages if messages is not None else (
         [{"role": "user", "content": prompt}] if prompt is not None else []
     )
     if not chat_messages:
         raise ValueError("_call_chat_endpoint requires either prompt or messages")
-    last_proxy_err = None
+    last_endpoint_err = None
     for attempt in range(MAX_RETRY):
         t0 = time.time()
         try:
@@ -469,17 +462,17 @@ def _call_chat_endpoint(model, prompt, *, max_tokens, temperature, timeout, buck
                     completion_tokens=usage.get("completion_tokens", 0),
                     total_tokens=usage.get("total_tokens", 0),
                 )
-                log.debug(f"call_{bucket} OK (proxy) {elapsed:.1f}s len={len(text)} mem={mem_mb()}MB")
+                log.debug(f"call_{bucket} OK (endpoint) {elapsed:.1f}s len={len(text)} mem={mem_mb()}MB")
                 return text
-            log.warning(f"call_{bucket} empty (proxy) attempt={attempt+1} {elapsed:.1f}s")
+            log.warning(f"call_{bucket} empty (endpoint) attempt={attempt+1} {elapsed:.1f}s")
         except Exception as e:
             elapsed = time.time() - t0
-            last_proxy_err = e
-            log.error(f"call_{bucket} EXCEPTION (proxy) attempt={attempt+1} {elapsed:.1f}s: {type(e).__name__}: {e}")
+            last_endpoint_err = e
+            log.error(f"call_{bucket} EXCEPTION (endpoint) attempt={attempt+1} {elapsed:.1f}s: {type(e).__name__}: {e}")
         time.sleep(_retry_sleep(attempt))
     raise RuntimeError(
         f"call_{bucket} FAILED after {MAX_RETRY} attempts via the chat endpoint; "
-        f"OPENAI_BASE_URL={OPENAI_BASE_URL!r}; last error={last_proxy_err!r}"
+        f"chat request failed; last error={last_endpoint_err!r}"
     )
 
 
@@ -489,10 +482,9 @@ def make_chat_call(model, prompt=None, *, messages=None,
                    tag=None, story_id=None, week=None, kind=None, extra=None):
     """Public, business-friendly wrapper around ``_call_chat_endpoint``.
 
-    Always uses the chosen ``model`` (no implicit routing). Adds an OpenAI-
-    compatible ``client_metadata`` block so the chat endpoint's request log can be
-    audited by tag (``memory_s1_w1_2015-07-15`` / ``qa_s1_w1_q3`` /
-    ``policy_s1_w1`` / ``data_prep_s1_w1`` / ``judge_*``).
+    Always uses the chosen ``model`` (no implicit routing). Optionally adds
+    ``client_metadata`` tags when ADAMEM_SEND_CLIENT_METADATA=1 and the
+    configured provider accepts extra request fields.
     """
     cm = _build_client_metadata(
         tag=tag, story_id=story_id, week=week, kind=kind, extra=extra,
@@ -665,10 +657,9 @@ def _patch_mem0():
         ci = getattr(_MEM0_TLS, "custom_instructions", None)
         if ci and not kwargs.get("custom_instructions"):
             kwargs["custom_instructions"] = ci
-        # Paper benchmark invariant: each mem0.add call should extract facts
-        # only from its current New Messages batch. mem0 normally injects
-        # recent stored context as last_k_messages, which can leak previous
-        # days' facts into the current day's extraction prompt.
+        # Each extraction call operates only on its current message batch.
+        # Stored context from earlier calls is excluded from the extraction
+        # prompt.
         kwargs["last_k_messages"] = []
         kwargs.setdefault("use_input_language", True)
         return _orig(*args, **kwargs)
@@ -705,9 +696,7 @@ def _patch_mem0():
     except Exception as e:
         log.warning(f"failed to patch mem0 DeepSeekLLM token hook: {e}")
 
-    # OpenAI LLM hook (used after we route mem0 through the chat endpoint in
-    # build_mem0_client). Same accounting as DeepSeekLLM but on the upstream
-    # OpenAI-compatible client.
+    # Token accounting for mem0's OpenAI-compatible LLM client.
     try:
         from mem0.llms.openai import OpenAILLM
         if not getattr(OpenAILLM, "_token_usage_patched", False):
@@ -788,35 +777,18 @@ def _patch_mem0():
         log.warning(f"failed to patch mem0 OpenAIEmbedding token hook: {e}")
 
 def purge_mem0_collection(collection_name):
-    """Hard-wipe a mem0 / qdrant collection BEFORE building the client.
+    """Reset a mem0/Qdrant collection before an experiment starts.
 
-    Why this exists (P0 fix):
-      The previous "soft" cleanup was ``client.delete_all(user_id=...)`` wrapped
-      in a swallow-all ``except``. On the embedded qdrant we use, that does NOT
-      reliably remove the on-disk vectors -- residue from earlier runs (with
-      the same ``method/alias/fbmode/story_id`` collection name) was leaking
-      into ``client.search`` of the *next* run, which means week-1 retrieval
-      could see "future" facts written by a prior week-N run.
-
-    What this does:
-      - Best-effort: open a temporary qdrant client at the collection dir and
-        call ``delete_collection`` (so any in-memory handle is dropped first).
-      - Hard-delete the collection's on-disk directory under
-        :data:`MEM0_QDRANT_DIR`.
-      - Re-create an empty directory so :func:`build_mem0_client` can lay down
-        a fresh collection on the next ``client.add`` call.
-      - Verify the directory is empty after the operation; raise
-        ``RuntimeError`` if not (callers must NOT swallow this).
+    The function closes any existing collection handle, removes its on-disk
+    directory, recreates an empty directory, and verifies that it is empty.
 
     :param collection_name: the per-cell collection name produced by
         :func:`qdrant_collection_name`. Both the qdrant collection and its
-        on-disk directory share this name in our embedded setup.
+        on-disk directory use this name.
     :raises RuntimeError: if the collection directory cannot be cleaned.
     """
     qdrant_path = os.path.join(MEM0_QDRANT_DIR, collection_name)
-    # Step 1: best-effort drop the qdrant collection via the SDK so any
-    # background thread / lock inside qdrant releases the on-disk segment
-    # files cleanly before we rmtree.
+    # Close the Qdrant collection before removing its storage directory.
     try:
         from qdrant_client import QdrantClient
         if os.path.isdir(qdrant_path):
@@ -935,9 +907,7 @@ def judge_answer(question, gold_answer, ai_answer, *,
                  story_id=None, week=None, qid=None):
     """Decide whether ``ai_answer`` is materially correct vs ``gold_answer``.
 
-    When called from a method runner, the caller SHOULD pass story_id/week/qid
-    so the judge LLM call is tagged like ``judge_s1_w3_w3_q5`` and is locatable
-    in the chat endpoint/logs.
+    The optional story/week/question identifiers provide stable request tags.
     """
     if ai_answer == "ERROR":
         return False
@@ -980,7 +950,7 @@ def format_feedback(qa, is_correct, fbmode, character_profiles):
     """Build a single feedback string sent in the user turn AFTER an answer.
 
     qa: dict with keys 'character', 'gold_answer', 'golden_feedback'
-    fbmode: 'with_gold' | 'verbose'
+    fbmode: 'implicit' | 'explicit'
     character_profiles: {char: {'preference_feedback': str, ...}}
     """
     if is_correct:
@@ -990,9 +960,9 @@ def format_feedback(qa, is_correct, fbmode, character_profiles):
         # last-resort fallback: spell out the gold answer
         golden_fb = f"the answer is: {qa.get('gold_answer','')}"
     base = f"You are wrong, {golden_fb}."
-    if fbmode == "with_gold":
+    if fbmode == "implicit":
         return base
-    if fbmode == "verbose":
+    if fbmode == "explicit":
         char = qa.get("character", "")
         pref_fb = ""
         if character_profiles and char in character_profiles:
@@ -1014,10 +984,8 @@ def story_exp_dir(story_id):
 def load_story_bundle(story_id, num_weeks):
     """Load weeks / qa / oracle memories / character_profiles for one story.
 
-    The paper schema treats session-level ``golden_memories`` as the single
-    oracle source. ``ideal_data`` is derived in-memory from those goldens for
-    the ID runner's existing interface; any stale ``ideal_summaries.json`` on
-    disk is intentionally ignored.
+    Session-level ``golden_memories`` are the oracle source. ``ideal_data`` is
+    derived from them in memory for the Ideal Memory runner.
     """
     sd = story_data_dir(story_id)
     weeks_data = {}
@@ -1066,8 +1034,7 @@ _JSONL_LOCK = threading.Lock()
 def append_jsonl(path, obj):
     """Append a JSON-serialisable object as one line to ``path``.
 
-    Hard-fails (raises) on serialisation/IO error rather than silently dropping
-    a record -- the paper experiments rely on these files being lossless.
+    Serialization and I/O failures are propagated to the caller.
     """
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     line = json.dumps(obj, ensure_ascii=False)
@@ -1078,11 +1045,7 @@ def append_jsonl(path, obj):
 
 # ==================== EXPERIMENT NAMING ====================
 def memory_model_slug(alias=None):
-    """Directory/collection label for a memory-model alias.
-
-    Paper experiments intentionally keep the original vendor alias unchanged so
-    report/judge filters, CLI arguments and on-disk directories use one name.
-    """
+    """Return the model label used by CLI arguments and output directories."""
     return alias or _MEMORY_MODEL_ALIAS
 
 
@@ -1096,19 +1059,19 @@ def qdrant_collection_name(method, fbmode, story_id, *, memory_model_alias=None)
     return f"{method}_{alias}_{fbmode}_s{story_id}"
 
 
-# ---- Paper-experiment output layout (exp/paper/<method>/<alias>/<fb>/story_<id>/) ----
+# ---- Paper-experiment output layout (exp/main/<method>/<alias>/<fb>/story_<id>/) ----
 
-PAPER_EXP_ROOT = os.path.join(ADAMEM_ROOT, "exp", "paper")
+PAPER_EXP_ROOT = os.path.join(ADAMEM_ROOT, "exp", "main")
 
 
 def paper_story_dir(method, fbmode, story_id, *, memory_model_alias=None,
                     out_root=None):
     """Resolve & create the per-cell output directory for a paper experiment.
 
-    Layout: ``<out_root or exp/paper>/<method>/<memory_model_alias>/<fbmode>/story_<id>/``
+    Layout: ``<out_root or exp/main>/<method>/<memory_model_alias>/<fbmode>/story_<id>/``
 
     ``method`` is one of ``id|fc|m0|adamem`` (case-insensitive); the directory
-    on disk uses lowercase. ``fbmode`` is one of ``with_gold|verbose``.
+    on disk uses lowercase. ``fbmode`` is one of ``implicit|explicit``.
     """
     root = out_root or PAPER_EXP_ROOT
     alias = memory_model_slug(memory_model_alias)
@@ -1158,7 +1121,7 @@ def mark_paper_cell_done(story_dir, *, method, story_id, fbmode,
         json.dump(marker, f, ensure_ascii=False, indent=2)
 
 
-# ---- Business tags for client_metadata (must match outline.md naming) ----
+# ---- Optional request tags ----
 
 def make_qa_tag(story_id, week, qid):
     return f"qa_s{story_id}_w{week}_{qid}"
@@ -1180,18 +1143,15 @@ def make_judge_tag(story_id, week, qid, *, suffix=""):
 
 # ==================== STARTUP DIAGNOSTICS ====================
 def print_effective_config(extra=None):
-    """Pretty-print the runtime config picked up by ``run_*.py``.
-
-    Called at the top of every entrypoint per requirement 9.1 / 8.1.
-    """
+    """Pretty-print the runtime configuration used by an experiment."""
     rows = [
         ("DATA_GEN_MODEL",   DATA_GEN_MODEL),
         ("QA_ANSWER_MODEL",  QA_ANSWER_MODEL),
         ("MEMORY_MODEL",     f"{MEMORY_MODEL}  (alias={_MEMORY_MODEL_ALIAS})"),
         ("JUDGE_MODEL",      JUDGE_MODEL),
-        ("OPENAI_BASE_URL",  OPENAI_BASE_URL or "<MISSING>"),
+        ("OPENAI_BASE_URL",  "<configured>" if OPENAI_BASE_URL else "<MISSING>"),
         ("OPENAI_API_KEY",   "<set>" if OPENAI_API_KEY else "<MISSING>"),
-        ("EMBEDDING_BASE_URL", EMBEDDING_BASE or "<MISSING>"),
+        ("EMBEDDING_BASE_URL", "<configured>" if EMBEDDING_BASE else "<MISSING>"),
         ("EMBEDDING_API_KEY", "<set>" if EMBEDDING_API_KEY else "<MISSING>"),
         ("ADAMEM_ROOT",      ADAMEM_ROOT),
         ("DATA_DIR",         DATA_DIR),
@@ -1207,18 +1167,18 @@ def print_effective_config(extra=None):
     print("=" * 41, flush=True)
 
 
-def sanity_check_connectivity(*, require_proxy=True, require_embedding=True,
+def sanity_check_connectivity(*, require_endpoint=True, require_embedding=True,
                               tag="sanity_check"):
     """Smoke-test the chat + embedding endpoints once at startup.
 
     Raises on hard failure so a misconfigured run dies in the first second
     rather than after hours of useless logs.
-    Set ``require_proxy=False`` (etc.) when running unit tests offline.
+    Set ``require_endpoint=False`` (etc.) when running unit tests offline.
     """
-    if require_proxy:
+    if require_endpoint:
         # NOTE: JUDGE_MODEL (deepseek-v4-flash) is a reasoning model; with
         # max_tokens=4 the entire budget gets consumed by reasoning_content
-        # and message.content stays "" -> false-positive "empty (proxy)".
+        # and message.content stays "" -> false-positive "empty (endpoint)".
         # 512 tokens is enough headroom for the model to think briefly and
         # still produce a tiny final "ok" string for non-empty assertion.
         text = make_chat_call(
@@ -1230,13 +1190,13 @@ def sanity_check_connectivity(*, require_proxy=True, require_embedding=True,
         if not text:
             raise RuntimeError(
                 "sanity_check: chat call returned empty; "
-                f"check OPENAI_BASE_URL={OPENAI_BASE_URL!r} / OPENAI_API_KEY"
+                "check OPENAI_BASE_URL / OPENAI_API_KEY"
             )
     if require_embedding:
         embs = get_embeddings_batch(["ping"])
         if not embs or len(embs[0]) < 8:
             raise RuntimeError(
                 "sanity_check: embedding call returned empty; "
-                f"check EMBEDDING_BASE_URL={EMBEDDING_BASE!r} / EMBEDDING_API_KEY"
+                "check EMBEDDING_BASE_URL / EMBEDDING_API_KEY"
             )
     log.info("sanity_check_connectivity OK")

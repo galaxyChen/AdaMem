@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Paper-experiment post-hoc judging pipeline.
 
-Walks every cell under ``exp/paper/<method>/<memory_model>/<fbmode>/story_<id>/``
+Walks every cell under ``exp/main/<method>/<memory_model>/<fbmode>/story_<id>/``
 and produces two judged jsonl artifacts per cell:
 
 * ``extraction_judged.jsonl`` -- one row per add-call x extracted-memory.
   Decides whether the extracted memory is "in golden" for the originating
-  session, where "golden" comes from the session's ``golden_memories`` field
-  (added by prepare_data.py / requirement 1).
+  session, where "golden" comes from the session's ``golden_memories`` field.
 
 * ``recall_judged.jsonl`` -- one row per QA. Decides whether the QA's
   ``target_memory_refs`` is matched somewhere in the ``retrieved`` list,
@@ -476,15 +475,13 @@ def _judge_one_cell(cell: Dict[str, Any], *, num_weeks: int, force: bool,
     recall_judged_path = os.path.join(cell_dir, "recall_judged.jsonl")
     judge_done_path = os.path.join(cell_dir, "judge_done.json")
 
-    # Resume: use an explicit marker file so empty inputs are not mistaken
-    # for "not yet judged".
+    # A completion marker distinguishes finished cells from pending cells.
     if not force and os.path.exists(judge_done_path):
         return {"cell": cell, "skipped": True,
                 "extracted": _count_lines(extraction_judged_path),
                 "recall": _count_lines(recall_judged_path)}
 
-    # Force or first-run: wipe judged outputs so we don't leave stale rows
-    # on top of a fresh run.
+    # Begin the judging pass with empty output files.
     for p in (extraction_judged_path, recall_judged_path, judge_done_path):
         if os.path.exists(p):
             os.remove(p)
@@ -597,13 +594,13 @@ def _iter_jsonl(path: str):
 def main():
     parser = argparse.ArgumentParser(description="Paper-experiment LLM-judge pipeline")
     parser.add_argument("--out-dir", default=PAPER_EXP_ROOT,
-                        help="Root of paper experiments (default: AdaMem/exp/paper)")
+                        help="Root of paper experiments (default: AdaMem/exp/main)")
     parser.add_argument("--methods", default=None,
                         help="Comma-separated subset (id,fc,m0,adamem). Default: all.")
     parser.add_argument("--memory-models", default=None,
                         help="Comma-separated subset of vendor aliases.")
     parser.add_argument("--fbmodes", default=None,
-                        help="Comma-separated subset (with_gold,verbose).")
+                        help="Comma-separated subset (implicit,explicit).")
     parser.add_argument("--stories", default=None,
                         help="Comma-separated story ids; default: every story under each cell.")
     parser.add_argument("--weeks", type=int, default=10,

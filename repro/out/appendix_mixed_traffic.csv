@@ -1,0 +1,4 @@
+traffic,ideal_accuracy,full_context_accuracy,mem0_accuracy,adamem_accuracy,delta_pp,memory_reduction_pct,recall_at_5_gain_pp
+1x,96.0,95.6,82.2,87.6,5.4,14.2,13.0
+3x,96.0,95.6,85.8,85.6,-0.2,13.7,12.4
+5x,94.0,96.0,81.0,88.2,7.2,18.8,11.0

@@ -1,0 +1,2 @@
+n_answers,agreement,cohen_kappa,deepseek_delta_pp,gemini_delta_pp,gemini_ci_low_pp,gemini_ci_high_pp
+4000,98.45,0.946,4.35,4.15,2.25,5.7

@@ -14,11 +14,9 @@ Pipeline (per story, fully idempotent at file level):
              golden_memories, with target_memory_refs strictly aligned
              to (week, session_id, index))
 
-CLI sub-modes (semantics preserved):
-  * default       -- full pipeline; idempotent.
-  * --validate    -- schema/ref-integrity check; no LLM calls.
-  * --backfill-golden -- legacy patcher for old datasets that were generated
-                         under the previous "scenarios + post-hoc GM" flow.
+CLI modes:
+  * default    -- full pipeline; idempotent.
+  * --validate -- schema/reference-integrity check; no LLM calls.
 """
 
 import argparse, json, os, sys, time, traceback, subprocess, math
@@ -33,7 +31,6 @@ from common import (
     PREFERENCES, STORY_THEMES, ANCHOR_POOL,
     NUM_STORIES_DEFAULT, NUM_WEEKS_DEFAULT, CONVS_PER_WEEK_DEFAULT,
     QA_PER_WEEK_DEFAULT, DEFAULT_PARALLEL, MAX_RETRY,
-    format_dialogue_as_text,
 )
 
 # Hard fail-fast: if anyone ever reduces ANCHOR_POOL below threshold or empties
@@ -335,53 +332,8 @@ Return a JSON array of exactly {qa_per_week} objects:
 Return JSON only -- no prose, no markdown fences."""
 
 
-# Legacy prompt kept ONLY for --backfill-golden against old datasets.
-GOLDEN_MEMORY_PROMPT = """You are an expert memory-curator labeling the IDEAL set of memories
-that should be extracted from ONE conversation session.
-
-## Story background
-{theme}
-
-## This session
-- session_id: {session_id}
-- date: {observation_date}
-- day: {day}
-- topic: {topic}
-- focal_character: {focal_character}
-- characters_mentioned: {characters_mentioned}
-- topic_anchor: {topic_anchor}
-
-## Focal character's memory preference (the user's `preference_focus`)
-{preference_focus}
-
-## The conversation (verbatim)
-{dialogue_text}
-
-## Task
-Extract the COMPLETE list of `golden_memories` for this session: the *minimum,
-atomic* facts that an ideal preference-aware memory system should store after
-reading this dialogue.
-
-Each golden memory MUST satisfy ALL:
-1. It is a single, self-contained sentence (subject-verb-object).
-2. It carries a time anchor when relevant: prefix or embed the date "{observation_date}"
-   (or a clear relative anchor like "on Monday {observation_date}") so the fact
-   is unambiguously placed in time.
-3. It is aligned with the focal character's preference focus above.
-4. It is a fact LINCHEN OR THE FOCAL CHARACTER actually said / committed to /
-   decided in THIS session -- do NOT invent.
-5. If the dialogue contains nothing preference-aligned, return [].
-
-## Output
-Return JSON only, no prose, no markdown fences. Format:
-[
-  "On {observation_date} Boss Zhang approved Linchen's PTO request for next Friday.",
-  "..."
-]"""
-
-
 # ============================================================================
-# UTILITY HELPERS (legacy & shared)
+# UTILITY HELPERS
 # ============================================================================
 
 def _normalise_target_memory_refs(raw):
@@ -408,62 +360,6 @@ def _normalise_target_memory_refs(raw):
         out.append({"week": w, "session_id": s, "index": i})
     return out
 
-
-def _build_content_to_refs(story_dir, *, num_weeks):
-    """Map session-level golden memory text -> list of (week, session_id, index)."""
-    out = {}
-    for w in range(1, num_weeks + 1):
-        path = os.path.join(story_dir, f"week{w}.json")
-        if not os.path.exists(path):
-            continue
-        try:
-            with open(path) as f:
-                wd = json.load(f)
-        except Exception:
-            continue
-        for sess in wd.get("conversations", []) or []:
-            sid = sess.get("session_id") or ""
-            for idx, gm in enumerate(sess.get("golden_memories", []) or []):
-                if not isinstance(gm, str):
-                    continue
-                key = gm.strip()
-                if not key:
-                    continue
-                out.setdefault(key, []).append((w, sid, idx))
-    return out
-
-
-def _collect_golden_memory_bank(story_dir, *, num_weeks):
-    """Read-only aggregator over weekN.json. Used by validate / backfill ONLY."""
-    bank = []
-    for w in range(1, num_weeks + 1):
-        path = os.path.join(story_dir, f"week{w}.json")
-        if not os.path.exists(path):
-            continue
-        with open(path) as f:
-            wd = json.load(f)
-        for sess in wd.get("conversations", []) or []:
-            sid = sess.get("session_id") or ""
-            char = sess.get("focal_character") or ""
-            anchor = sess.get("topic_anchor") or "misc"
-            for idx, gm in enumerate(sess.get("golden_memories", []) or []):
-                if not isinstance(gm, str) or not gm.strip():
-                    continue
-                bank.append({
-                    "content": " ".join(gm.split()),
-                    "week": w,
-                    "character": char,
-                    "topic_anchor": anchor,
-                    "session_id": sid,
-                    "index": idx,
-                    "date": sess.get("date", ""),
-                })
-    return bank
-
-
-# ============================================================================
-# STEP 1 -- preference_feedback (per character, prefixed)
-# ============================================================================
 
 def _generate_preference_feedback(character, preference, theme, *, story_id=None):
     prompt = PREFERENCE_FEEDBACK_PROMPT.format(
@@ -635,11 +531,7 @@ def _generate_one_week_outline(
 
 
 def _validate_outline(outline, *, total_weeks):
-    """Return list of human-readable issues; empty list = OK.
-
-    Used to optionally trigger per-week regeneration after the full N-week
-    outline is assembled.
-    """
+    """Return validation issues for a complete N-week outline."""
     issues = []
     focal_seen = set()
     anchor_uses = {}  # anchor -> set of weeks where used
@@ -717,10 +609,9 @@ def _generate_outline_for_story(
         log.warning(
             f"outline validation failed (story={story_id}, attempt={retry+1}): {issues}"
         )
-        # Pick the worst week heuristically: the latest week, since later
-        # weeks have most context and are cheapest to redo.
+        # Regenerate the latest week, which has access to the most context.
         target_week = num_weeks
-        # Roll back accumulated to before target_week.
+        # Reconstruct the accumulated context through the preceding week.
         accumulated = [k for k in accumulated if k["week"] < target_week]
         base_date = base_date_start + timedelta(weeks=target_week - 1)
         wk = _generate_one_week_outline(
@@ -1028,9 +919,7 @@ def _generate_week_qa_with_feedback(
     )
 
     valid_keys = {(m["session_id"], m["index"]) for m in week_mems}
-    # (session_id, index) -> authoritative golden_memory text (used to
-    # overwrite LLM-written target_memory so it never carries [REF: ...]
-    # metadata leakage from the prompt).
+    # Map each reference to its authoritative Golden Memory text.
     gm_text_by_key = {
         (m["session_id"], m["index"]): m["content"] for m in week_mems
     }
@@ -1240,161 +1129,6 @@ def generate_story_data(story_id, theme, *, num_weeks, convs_per_week, qa_per_we
 
 
 # ============================================================================
-# LEGACY BACKFILL (only used by --backfill-golden against pre-refactor data)
-# ============================================================================
-
-def _generate_session_golden_memories(session, theme, *, story_id=None, week=None):
-    """Legacy: post-hoc GM extraction for old datasets (--backfill-golden)."""
-    focal = session.get("focal_character") or ""
-    if focal in PREFERENCES:
-        pref_focus = PREFERENCES[focal]["desc"]
-    else:
-        pref_focus = "(no specific preference focus for this session)"
-    dialogue_text = format_dialogue_as_text(session.get("messages", []) or [])
-    prompt = GOLDEN_MEMORY_PROMPT.format(
-        theme=theme,
-        session_id=session.get("session_id", ""),
-        observation_date=session.get("date", ""),
-        day=session.get("day", ""),
-        topic=session.get("topic", ""),
-        focal_character=focal,
-        characters_mentioned=", ".join(session.get("characters_mentioned", []) or []),
-        topic_anchor=session.get("topic_anchor", ""),
-        preference_focus=pref_focus,
-        dialogue_text=dialogue_text or "(empty dialogue)",
-    )
-    sid = session.get("session_id") or "unknown"
-    tag = f"data_prep_golden_s{story_id or '?'}_w{week or '?'}_{sid}"
-    for attempt in range(MAX_RETRY):
-        resp = call_gen(
-            prompt, max_tokens=8192, temperature=0.2,
-            tag=tag, story_id=story_id, week=week, kind="data_prep",
-        )
-        if not resp:
-            time.sleep(1)
-            continue
-        try:
-            parsed = parse_json_from_llm(resp)
-        except Exception:
-            time.sleep(1)
-            continue
-        if isinstance(parsed, list) and all(isinstance(x, str) for x in parsed):
-            return [" ".join(x.split()) for x in parsed if (x or "").strip()]
-    log.warning(
-        f"golden_memories fallback empty for story={story_id} week={week} session={sid}"
-    )
-    return []
-
-
-def _generate_golden_feedback(qa, theme, *, story_id=None, week=None):
-    """Legacy: 1-shot feedback fallback for old QAs missing the field."""
-    prompt = f"""You are labeling a memory benchmark.
-Story background: {theme}
-
-A user asked their AI: "{qa.get('question') or ''}"
-Gold answer: "{qa.get('gold_answer','')}"
-
-Write ONE short spoken-style statement (no quotes, no markdown) that a user would say to
-correct the AI when it answered wrong. It should restate the gold answer naturally so it
-can be appended after "You are wrong, ".
-
-Examples:
-  gold_answer "9:00 AM" -> "the actual time is 9:00 AM"
-  gold_answer "Marriott" -> "we agreed to stay at the Marriott"
-
-Return ONLY the statement."""
-    text = (
-        call_gen(
-            prompt, max_tokens=8192, temperature=0.3,
-            tag=f"data_prep_goldenfb_s{story_id or '?'}_w{week or '?'}",
-            story_id=story_id, week=week, kind="data_prep",
-        )
-        or ""
-    ).strip()
-    text = text.strip().strip('`').strip('"').strip("'").strip()
-    text = " ".join(s.strip() for s in text.splitlines() if s.strip())
-    return text or f"the answer is {qa.get('gold_answer','')}"
-
-
-def _backfill_golden_feedback(story_dir, theme, *, story_id=None):
-    qa_path = os.path.join(story_dir, "test_qa.json")
-    if not os.path.exists(qa_path):
-        return
-    with open(qa_path) as f:
-        data = json.load(f)
-    changed = False
-    for qa in data.get("test_questions", []):
-        if not (qa.get("golden_feedback") or "").strip():
-            qa["golden_feedback"] = _generate_golden_feedback(
-                qa, theme, story_id=story_id, week=qa.get("test_week"),
-            )
-            changed = True
-    if changed:
-        with open(qa_path, "w") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-def _backfill_session_golden_memories(story_dir, theme, *, story_id=None, num_weeks=None):
-    if num_weeks is None:
-        num_weeks = 0
-        while os.path.exists(os.path.join(story_dir, f"week{num_weeks + 1}.json")):
-            num_weeks += 1
-    for w in range(1, num_weeks + 1):
-        path = os.path.join(story_dir, f"week{w}.json")
-        if not os.path.exists(path):
-            continue
-        with open(path) as f:
-            wd = json.load(f)
-        changed = False
-        for sess in wd.get("conversations", []) or []:
-            if "golden_memories" not in sess or not sess.get("golden_memories"):
-                sess["golden_memories"] = _generate_session_golden_memories(
-                    sess, theme, story_id=story_id, week=w,
-                )
-                changed = True
-        if changed:
-            with open(path, "w") as f:
-                json.dump(wd, f, ensure_ascii=False, indent=2)
-
-
-def _backfill_target_memory_refs(story_dir, *, num_weeks=None):
-    qa_path = os.path.join(story_dir, "test_qa.json")
-    if not os.path.exists(qa_path):
-        return 0
-    with open(qa_path) as f:
-        data = json.load(f)
-    if num_weeks is None:
-        num_weeks = max(
-            (qa.get("test_week", 0) for qa in data.get("test_questions", [])),
-            default=0,
-        )
-    if num_weeks <= 0:
-        return 0
-    content_to_refs = _build_content_to_refs(story_dir, num_weeks=num_weeks)
-    updated = 0
-    for qa in data.get("test_questions", []):
-        cur = _normalise_target_memory_refs(qa.get("target_memory_refs"))
-        if cur:
-            qa["target_memory_refs"] = cur
-            continue
-        triplets = content_to_refs.get(qa.get("target_memory", ""), [])
-        if triplets:
-            qa["target_memory_refs"] = [
-                {"week": w, "session_id": s, "index": i_}
-                for (w, s, i_) in triplets
-            ]
-            updated += 1
-        else:
-            qa["target_memory_refs"] = []
-    if updated or any(
-        "target_memory_refs" not in qa for qa in data.get("test_questions", [])
-    ):
-        with open(qa_path, "w") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-    return updated
-
-
-# ============================================================================
 # ORCHESTRATION
 # ============================================================================
 
@@ -1453,13 +1187,10 @@ def _validate_dataset(stories, num_weeks):
             print(f"  [story {sid}] MISSING dir {sd}")
             issues += 1
             continue
-        # outline.json is required by the new pipeline (legacy stories may
-        # not have it; we report that as a single warning, not an error,
-        # so legacy stories validated under --weeks=W still pass for runtime).
         out_path = os.path.join(sd, "outline.json")
         if not os.path.exists(out_path):
-            print(f"  [story {sid}] (notice) outline.json missing -- "
-                  f"this story predates the outline-first pipeline")
+            print(f"  [story {sid}] MISSING {out_path}")
+            issues += 1
         valid_refs = set()
         for w in range(1, num_weeks + 1):
             wp = os.path.join(sd, f"week{w}.json")
@@ -1532,23 +1263,6 @@ def _validate_dataset(stories, num_weeks):
     return issues
 
 
-def _do_backfill_golden(stories, num_weeks):
-    """Legacy mode: patch already-generated stories with missing fields."""
-    for sid in stories:
-        sd = story_data_dir(sid)
-        if not os.path.isdir(sd):
-            print(f"[story {sid}] no data dir, skipping")
-            continue
-        theme = STORY_THEMES[(sid - 1) % len(STORY_THEMES)]
-        print(f"[story {sid}] backfilling golden_memories ...")
-        _backfill_session_golden_memories(sd, theme, story_id=sid, num_weeks=num_weeks)
-        print(f"[story {sid}] backfilling golden_feedback ...")
-        _backfill_golden_feedback(sd, theme, story_id=sid)
-        print(f"[story {sid}] backfilling target_memory_refs ...")
-        n = _backfill_target_memory_refs(sd, num_weeks=num_weeks)
-        print(f"[story {sid}] backfilled {n} QA refs")
-
-
 def main():
     parser = argparse.ArgumentParser(description="AdaMem data preparation (outline-first)")
     parser.add_argument('--story', type=int, help='Run single story only (1-indexed)')
@@ -1566,9 +1280,6 @@ def main():
                         help='Internal: run inline (used by subprocess workers).')
     parser.add_argument('--validate', action='store_true',
                         help='Schema/ref-integrity check only. No LLM calls.')
-    parser.add_argument('--backfill-golden', action='store_true',
-                        help='Legacy patcher: fill missing golden_memories / '
-                             'golden_feedback / target_memory_refs on old data.')
     args = parser.parse_args()
 
     if args.story:
@@ -1577,11 +1288,6 @@ def main():
         story_ids = list(range(1, args.stories + 1))
 
     if args.validate:
-        rc = _validate_dataset(story_ids, args.weeks)
-        sys.exit(1 if rc else 0)
-
-    if args.backfill_golden:
-        _do_backfill_golden(story_ids, args.weeks)
         rc = _validate_dataset(story_ids, args.weeks)
         sys.exit(1 if rc else 0)
 

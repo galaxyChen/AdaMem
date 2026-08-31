@@ -1,0 +1,5 @@
+extractor,feedback,full_context_accuracy,ideal_memory_accuracy,mem0_accuracy,adamem_accuracy,accuracy_delta_pp,mem0_memory_volume,adamem_memory_volume
+deepseek-v4-flash,explicit,96.4,96.0,76.2,85.2,9.0,429.8,371.4
+deepseek-v4-flash,implicit,97.2,96.4,80.2,82.0,1.8,407.4,380.0
+gemini-3.5-flash,explicit,96.4,96.0,80.4,84.8,4.4,378.4,351.6
+gemini-3.5-flash,implicit,97.2,96.4,83.2,85.4,2.2,391.0,354.6

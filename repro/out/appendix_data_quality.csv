@@ -1,0 +1,8 @@
+qc_target,pass_rate
+Preference semantics/person assignment,100.0
+"Outline targets, distractors, timeline",95.8
+Dialogue realization and naturalness,95.2
+Golden Memory support and coverage,83.1
+Question and reference-answer evidence,99.3
+Corrective-feedback consistency,97.4
+Overall macro average,93.5

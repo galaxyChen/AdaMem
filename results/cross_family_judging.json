@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "n_judgments": 4000,
+  "n_disagreements": 62,
+  "agreement": {
+    "judge_model": "Gemini-3.5-Flash",
+    "n": 4000,
+    "raw_agreement": 0.9845,
+    "cohen_kappa": 0.9457805695926067,
+    "confusion_matrix": {
+      "deepseek_correct__gemini_correct": 3278,
+      "deepseek_correct__gemini_wrong": 9,
+      "deepseek_wrong__gemini_correct": 53,
+      "deepseek_wrong__gemini_wrong": 660
+    }
+  },
+  "cells": [
+    {
+      "method": "adamem",
+      "feedback": "explicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.852,
+      "gemini_judge_accuracy": 0.866,
+      "accuracy_change": 0.014000000000000012,
+      "raw_agreement": 0.982,
+      "cohen_kappa": 0.9257229631585897,
+      "deepseek_correct__gemini_correct": 425,
+      "deepseek_correct__gemini_wrong": 1,
+      "deepseek_wrong__gemini_correct": 8,
+      "deepseek_wrong__gemini_wrong": 66
+    },
+    {
+      "method": "adamem",
+      "feedback": "implicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.82,
+      "gemini_judge_accuracy": 0.826,
+      "accuracy_change": 0.006000000000000005,
+      "raw_agreement": 0.986,
+      "cohen_kappa": 0.9519494783086216,
+      "deepseek_correct__gemini_correct": 408,
+      "deepseek_correct__gemini_wrong": 2,
+      "deepseek_wrong__gemini_correct": 5,
+      "deepseek_wrong__gemini_wrong": 85
+    },
+    {
+      "method": "adamem",
+      "feedback": "explicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.848,
+      "gemini_judge_accuracy": 0.862,
+      "accuracy_change": 0.014000000000000012,
+      "raw_agreement": 0.982,
+      "cohen_kappa": 0.9274333999870992,
+      "deepseek_correct__gemini_correct": 423,
+      "deepseek_correct__gemini_wrong": 1,
+      "deepseek_wrong__gemini_correct": 8,
+      "deepseek_wrong__gemini_wrong": 68
+    },
+    {
+      "method": "adamem",
+      "feedback": "implicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.854,
+      "gemini_judge_accuracy": 0.86,
+      "accuracy_change": 0.006000000000000005,
+      "raw_agreement": 0.994,
+      "cohen_kappa": 0.9755221932114883,
+      "deepseek_correct__gemini_correct": 427,
+      "deepseek_correct__gemini_wrong": 0,
+      "deepseek_wrong__gemini_correct": 3,
+      "deepseek_wrong__gemini_wrong": 70
+    },
+    {
+      "method": "m0",
+      "feedback": "explicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.762,
+      "gemini_judge_accuracy": 0.778,
+      "accuracy_change": 0.016000000000000014,
+      "raw_agreement": 0.976,
+      "cohen_kappa": 0.9322661488790047,
+      "deepseek_correct__gemini_correct": 379,
+      "deepseek_correct__gemini_wrong": 2,
+      "deepseek_wrong__gemini_correct": 10,
+      "deepseek_wrong__gemini_wrong": 109
+    },
+    {
+      "method": "m0",
+      "feedback": "implicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.802,
+      "gemini_judge_accuracy": 0.808,
+      "accuracy_change": 0.006000000000000005,
+      "raw_agreement": 0.986,
+      "cohen_kappa": 0.9554094684808643,
+      "deepseek_correct__gemini_correct": 399,
+      "deepseek_correct__gemini_wrong": 2,
+      "deepseek_wrong__gemini_correct": 5,
+      "deepseek_wrong__gemini_wrong": 94
+    },
+    {
+      "method": "m0",
+      "feedback": "explicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.804,
+      "gemini_judge_accuracy": 0.814,
+      "accuracy_change": 0.009999999999999898,
+      "raw_agreement": 0.99,
+      "cohen_kappa": 0.9676467543223936,
+      "deepseek_correct__gemini_correct": 402,
+      "deepseek_correct__gemini_wrong": 0,
+      "deepseek_wrong__gemini_correct": 5,
+      "deepseek_wrong__gemini_wrong": 93
+    },
+    {
+      "method": "m0",
+      "feedback": "implicit",
+      "n": 500,
+      "deepseek_judge_accuracy": 0.832,
+      "gemini_judge_accuracy": 0.848,
+      "accuracy_change": 0.016000000000000014,
+      "raw_agreement": 0.98,
+      "cohen_kappa": 0.9256306520704426,
+      "deepseek_correct__gemini_correct": 415,
+      "deepseek_correct__gemini_wrong": 1,
+      "deepseek_wrong__gemini_correct": 9,
+      "deepseek_wrong__gemini_wrong": 75
+    }
+  ],
+  "method_deltas": [
+    {
+      "feedback": "explicit",
+      "n_story": 5,
+      "story_ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "deepseek_judge_adamem_minus_m0": 0.09,
+      "deepseek_judge_ci_low": 0.06799999999999995,
+      "deepseek_judge_ci_high": 0.11200000000000003,
+      "deepseek_judge_positive_stories": 5,
+      "gemini_judge_adamem_minus_m0": 0.08799999999999997,
+      "gemini_judge_ci_low": 0.061999999999999944,
+      "gemini_judge_ci_high": 0.11399999999999999,
+      "gemini_judge_positive_stories": 5
+    },
+    {
+      "feedback": "implicit",
+      "n_story": 5,
+      "story_ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "deepseek_judge_adamem_minus_m0": 0.017999999999999995,
+      "deepseek_judge_ci_low": 0.0,
+      "deepseek_judge_ci_high": 0.039999999999999966,
+      "deepseek_judge_positive_stories": 4,
+      "gemini_judge_adamem_minus_m0": 0.017999999999999995,
+      "gemini_judge_ci_low": 0.0040000000000000036,
+      "gemini_judge_ci_high": 0.039999999999999966,
+      "gemini_judge_positive_stories": 4
+    },
+    {
+      "feedback": "explicit",
+      "n_story": 5,
+      "story_ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "deepseek_judge_adamem_minus_m0": 0.04400000000000002,
+      "deepseek_judge_ci_low": 0.010000000000000054,
+      "deepseek_judge_ci_high": 0.07999999999999999,
+      "deepseek_judge_positive_stories": 4,
+      "gemini_judge_adamem_minus_m0": 0.04799999999999997,
+      "gemini_judge_ci_low": 0.017999999999999995,
+      "gemini_judge_ci_high": 0.07799999999999996,
+      "gemini_judge_positive_stories": 4
+    },
+    {
+      "feedback": "implicit",
+      "n_story": 5,
+      "story_ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "deepseek_judge_adamem_minus_m0": 0.02200000000000002,
+      "deepseek_judge_ci_low": -0.008000000000000007,
+      "deepseek_judge_ci_high": 0.06000000000000005,
+      "deepseek_judge_positive_stories": 2,
+      "gemini_judge_adamem_minus_m0": 0.011999999999999988,
+      "gemini_judge_ci_low": -0.012000000000000033,
+      "gemini_judge_ci_high": 0.03400000000000003,
+      "gemini_judge_positive_stories": 3
+    }
+  ]
+}

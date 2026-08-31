@@ -1,20 +1,8 @@
-# Python
+.env
 __pycache__/
 *.pyc
-*.pyo
-
-# Environment / secrets
-.env
-*.key
-
-# Vector DB / temp run state
-*_mem0_qdrant*/
+*.log
 _mem0_qdrant*/
-.progress.lock
-.tmp_*
-*.bak
-
-# OS / editor
-.DS_Store
-.idea/
-.vscode/
+data/adamem_bench/_mem0_qdrant*/
+repro/out/*.tmp
+exp/main/

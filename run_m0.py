@@ -21,8 +21,8 @@ mem0.search call appends one row to ``recall.jsonl`` (question + retrieved
 memory list with scores).
 
 Usage:
-    python run_m0.py --story all --fbmode with_gold
-    python run_m0.py --story 1 --fbmode verbose --memory-model gemini-3.5-flash
+    python run_m0.py --story all --fbmode implicit
+    python run_m0.py --story 1 --fbmode explicit --memory-model gemini-3.5-flash
 """
 
 import argparse, gc, json, os, sys, time, traceback, subprocess
@@ -65,9 +65,7 @@ def run_m0_for_story(story_id, *, num_weeks, fbmode, out_dir):
 
     user_id = qdrant_collection_name("m0", fbmode, story_id)
     collection = user_id
-    # P0: hard-wipe the qdrant collection on disk BEFORE building the client.
-    # delete_all alone leaks vectors across runs (see debug note 2026-06-17);
-    # we now refuse to start the run if the wipe fails.
+    # Ensure that every run starts from an empty vector collection.
     purge_mem0_collection(collection)
     client = build_mem0_client(collection)
 
@@ -322,12 +320,12 @@ def main():
     parser.add_argument('--story', default='all', help='Story id (int) or "all"')
     parser.add_argument('--stories', type=int, default=NUM_STORIES_DEFAULT)
     parser.add_argument('--weeks', type=int, default=NUM_WEEKS_DEFAULT)
-    parser.add_argument('--fbmode', choices=['with_gold', 'verbose'], required=True)
+    parser.add_argument('--fbmode', choices=['implicit', 'explicit'], required=True)
     parser.add_argument('--memory-model', default=None,
                         help='Vendor alias for MEMORY_MODEL (drives mem0 fact extraction).')
     parser.add_argument('--exp-tag', default=None)
     parser.add_argument('--out-dir', default=None,
-                        help='Override the paper-experiment root directory (default: AdaMem/exp/paper).')
+                        help='Override the paper-experiment root directory (default: AdaMem/exp/main).')
     parser.add_argument('--parallel', type=int, default=DEFAULT_PARALLEL)
     parser.add_argument('--no-parallel', action='store_true')
     parser.add_argument('--skip-sanity-check', action='store_true')
@@ -339,7 +337,7 @@ def main():
         os.environ['ADAMEM_EXP_TAG'] = args.exp_tag
 
     print_effective_config({"method": "M0", "fbmode": args.fbmode,
-                            "out_root": args.out_dir or "<default exp/paper>"})
+                            "out_root": args.out_dir or "<default exp/main>"})
     if not args.skip_sanity_check:
         try:
             sanity_check_connectivity()
@@ -397,7 +395,7 @@ def main():
             futures = {
                 ex.submit(_run_subprocess, sid, args.weeks, args.fbmode,
                           get_memory_model_alias(), args.out_dir or "",
-                          os.environ.get('ADAMEM_EXP_TAG', 'scaling')): sid
+                          os.environ.get('ADAMEM_EXP_TAG', 'main')): sid
                 for sid in pending
             }
             for fut in as_completed(futures):

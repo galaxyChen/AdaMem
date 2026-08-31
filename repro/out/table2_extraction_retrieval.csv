@@ -1,0 +1,9 @@
+extractor,feedback,method,extraction_f1,recall_at_5
+deepseek-v4-flash,explicit,m0,35.0,54.2
+deepseek-v4-flash,explicit,adamem,40.1,64.6
+deepseek-v4-flash,implicit,m0,33.9,58.2
+deepseek-v4-flash,implicit,adamem,40.3,68.0
+gemini-3.5-flash,explicit,m0,42.4,64.2
+gemini-3.5-flash,explicit,adamem,47.2,73.4
+gemini-3.5-flash,implicit,m0,45.1,67.8
+gemini-3.5-flash,implicit,adamem,47.0,71.8

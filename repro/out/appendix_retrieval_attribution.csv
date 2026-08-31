@@ -1,0 +1,6 @@
+metric,mem0,adamem
+target_persona_precision@1,53.4,60.0
+target_persona_precision@5,36.4,38.2
+wrong_person_contamination@5,31.1,35.2
+same_anchor_wrong_person@5,30.2,33.7
+target_evidence_hit@5,54.2,64.6

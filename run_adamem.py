@@ -40,8 +40,8 @@ a strong baseline focus rule even on week 1, before any reflect step.
 sees clear evidence to add a per-person rule.
 
 Usage:
-    python run_adamem.py --story all --fbmode with_gold
-    python run_adamem.py --story 1 --fbmode verbose
+    python run_adamem.py --story all --fbmode implicit
+    python run_adamem.py --story 1 --fbmode explicit
 """
 
 import argparse, copy, gc, json, os, sys, time, traceback, subprocess
@@ -152,10 +152,7 @@ Now, return only the JSON object:
 """
 
 
-# Default general policy used when reflection has not yet produced a
-# specialized one. Per the new design, policy is NOT initialized empty:
-# we always feed mem0 a baseline focus rule so the fact-extractor has a
-# strong directive even on week 1 (before any reflect step).
+# Initial general policy used before persona-specific rules are learned.
 DEFAULT_GENERAL_POLICY = (
     "Track the user's relationships with each named person -- their stated "
     "preferences, promises (made or received), recurring topics, and "
@@ -286,35 +283,14 @@ def _render_policy_as_instructions(policy):
 
 def _apply_policy_patch(old_policy, patch):
     """Apply a {general_policy?, set?, remove?} patch to old_policy and return
-    a NEW policy dict. Unmentioned fields/characters are kept verbatim.
-
-    Backwards compat: if `patch` instead looks like a full policy
-    ({general_policy, by_character}), treat it as a full overwrite (matches
-    the legacy schema the LLM occasionally still emits).
+    a new policy dict. Unmentioned fields and characters are preserved.
     """
     new_policy = copy.deepcopy(old_policy)
     if not isinstance(patch, dict):
         return None
 
-    # Legacy full-policy fallback (no patch keys present, but has by_character).
-    legacy_keys = {"general_policy", "by_character"}
     patch_keys = {"general_policy", "set", "remove"}
-    if ("by_character" in patch and not (set(patch.keys()) & {"set", "remove"})):
-        # full overwrite -- but if the LLM did not include general_policy,
-        # keep the existing one (which is non-empty by default) instead of
-        # silently clearing it to "".
-        if "general_policy" in patch and isinstance(patch.get("general_policy"), str):
-            gp = patch["general_policy"].strip()
-        else:
-            gp = old_policy.get("general_policy", "")
-        return {
-            "general_policy": gp,
-            "by_character": {str(k): str(v).strip()
-                             for k, v in (patch.get("by_character") or {}).items()
-                             if isinstance(v, str)},
-        }
-
-    # Patch path. All fields optional -- {} is the legitimate "no-op".
+    # All fields are optional; an empty object is a valid no-op.
     has_any_patch_key = bool(set(patch.keys()) & patch_keys) or not patch
     if not has_any_patch_key:
         # unknown shape -> caller treats as bad_shape
@@ -404,9 +380,7 @@ def run_adamem_for_story(story_id, *, num_weeks, fbmode, out_dir):
 
     user_id = qdrant_collection_name("adamem", fbmode, story_id)
     collection = user_id
-    # P0: hard-wipe the qdrant collection on disk BEFORE building the client.
-    # delete_all alone leaks vectors across runs (see debug note 2026-06-17);
-    # we now refuse to start the run if the wipe fails.
+    # Ensure that every run starts from an empty vector collection.
     purge_mem0_collection(collection)
     client = build_mem0_client(collection)
 
@@ -732,13 +706,13 @@ def main():
     parser.add_argument('--story', default='all', help='Story id (int) or "all"')
     parser.add_argument('--stories', type=int, default=NUM_STORIES_DEFAULT)
     parser.add_argument('--weeks', type=int, default=NUM_WEEKS_DEFAULT)
-    parser.add_argument('--fbmode', choices=['with_gold', 'verbose'], required=True)
+    parser.add_argument('--fbmode', choices=['implicit', 'explicit'], required=True)
     parser.add_argument('--memory-model', default=None,
                         help='Vendor alias for MEMORY_MODEL (drives mem0 fact extraction '
                              'and AdaMem policy reflection).')
     parser.add_argument('--exp-tag', default=None)
     parser.add_argument('--out-dir', default=None,
-                        help='Override the paper-experiment root directory (default: AdaMem/exp/paper).')
+                        help='Override the paper-experiment root directory (default: AdaMem/exp/main).')
     parser.add_argument('--parallel', type=int, default=DEFAULT_PARALLEL)
     parser.add_argument('--no-parallel', action='store_true')
     parser.add_argument('--skip-sanity-check', action='store_true')
@@ -750,7 +724,7 @@ def main():
         os.environ['ADAMEM_EXP_TAG'] = args.exp_tag
 
     print_effective_config({"method": "AdaMem", "fbmode": args.fbmode,
-                            "out_root": args.out_dir or "<default exp/paper>"})
+                            "out_root": args.out_dir or "<default exp/main>"})
     if not args.skip_sanity_check:
         try:
             sanity_check_connectivity()
@@ -808,7 +782,7 @@ def main():
             futures = {
                 ex.submit(_run_subprocess, sid, args.weeks, args.fbmode,
                           get_memory_model_alias(), args.out_dir or "",
-                          os.environ.get('ADAMEM_EXP_TAG', 'scaling')): sid
+                          os.environ.get('ADAMEM_EXP_TAG', 'main')): sid
                 for sid in pending
             }
             for fut in as_completed(futures):

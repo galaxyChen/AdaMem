@@ -1,0 +1,480 @@
+{
+  "metric_definition": "Per-story LLM pass rate = decision=pass / completed LLM checks. Macro average gives each story equal weight. Request completion is reported separately; transport/parse failures are not counted as semantic repair decisions.",
+  "logical_stages": {
+    "Preference": {
+      "stages": [
+        "preference"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 6,
+          "completed": 6,
+          "completion_rate": 1.0,
+          "pass": 6,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "2": {
+          "expected": 6,
+          "completed": 6,
+          "completion_rate": 1.0,
+          "pass": 6,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "3": {
+          "expected": 6,
+          "completed": 6,
+          "completion_rate": 1.0,
+          "pass": 6,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "4": {
+          "expected": 6,
+          "completed": 6,
+          "completion_rate": 1.0,
+          "pass": 6,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "5": {
+          "expected": 6,
+          "completed": 6,
+          "completion_rate": 1.0,
+          "pass": 6,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        }
+      },
+      "macro_average_llm_pass_rate": 1.0,
+      "micro_average_llm_pass_rate": 1.0,
+      "total_expected": 30,
+      "total_completed": 30,
+      "completion_rate": 1.0,
+      "total_pass": 30,
+      "total_review": 0,
+      "total_repair": 0,
+      "total_request_failures": 0
+    },
+    "Outline": {
+      "stages": [
+        "outline_scenario",
+        "outline_story"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 101,
+          "completed": 101,
+          "completion_rate": 1.0,
+          "pass": 99,
+          "review": 0,
+          "repair": 2,
+          "request_failures": 0,
+          "llm_pass_rate": 0.9801980198019802
+        },
+        "2": {
+          "expected": 101,
+          "completed": 101,
+          "completion_rate": 1.0,
+          "pass": 91,
+          "review": 1,
+          "repair": 9,
+          "request_failures": 0,
+          "llm_pass_rate": 0.900990099009901
+        },
+        "3": {
+          "expected": 101,
+          "completed": 101,
+          "completion_rate": 1.0,
+          "pass": 100,
+          "review": 0,
+          "repair": 1,
+          "request_failures": 0,
+          "llm_pass_rate": 0.9900990099009901
+        },
+        "4": {
+          "expected": 101,
+          "completed": 101,
+          "completion_rate": 1.0,
+          "pass": 99,
+          "review": 0,
+          "repair": 2,
+          "request_failures": 0,
+          "llm_pass_rate": 0.9801980198019802
+        },
+        "5": {
+          "expected": 101,
+          "completed": 101,
+          "completion_rate": 1.0,
+          "pass": 95,
+          "review": 0,
+          "repair": 6,
+          "request_failures": 0,
+          "llm_pass_rate": 0.9405940594059405
+        }
+      },
+      "macro_average_llm_pass_rate": 0.9584158415841584,
+      "micro_average_llm_pass_rate": 0.9584158415841584,
+      "total_expected": 505,
+      "total_completed": 505,
+      "completion_rate": 1.0,
+      "total_pass": 484,
+      "total_review": 1,
+      "total_repair": 20,
+      "total_request_failures": 0
+    },
+    "Dialogue": {
+      "stages": [
+        "dialogue",
+        "dialogue_information"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 200,
+          "completed": 199,
+          "completion_rate": 0.995,
+          "pass": 195,
+          "review": 2,
+          "repair": 2,
+          "request_failures": 1,
+          "llm_pass_rate": 0.9798994974874372
+        },
+        "2": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 184,
+          "review": 9,
+          "repair": 7,
+          "request_failures": 0,
+          "llm_pass_rate": 0.92
+        },
+        "3": {
+          "expected": 200,
+          "completed": 198,
+          "completion_rate": 0.99,
+          "pass": 187,
+          "review": 5,
+          "repair": 6,
+          "request_failures": 2,
+          "llm_pass_rate": 0.9444444444444444
+        },
+        "4": {
+          "expected": 200,
+          "completed": 198,
+          "completion_rate": 0.99,
+          "pass": 189,
+          "review": 7,
+          "repair": 2,
+          "request_failures": 2,
+          "llm_pass_rate": 0.9545454545454546
+        },
+        "5": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 192,
+          "review": 3,
+          "repair": 5,
+          "request_failures": 0,
+          "llm_pass_rate": 0.96
+        }
+      },
+      "macro_average_llm_pass_rate": 0.9517778792954672,
+      "micro_average_llm_pass_rate": 0.9517587939698492,
+      "total_expected": 1000,
+      "total_completed": 995,
+      "completion_rate": 0.995,
+      "total_pass": 947,
+      "total_review": 26,
+      "total_repair": 22,
+      "total_request_failures": 5
+    },
+    "Golden Memory": {
+      "stages": [
+        "golden_memory",
+        "golden_memory_coverage"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 207,
+          "completed": 207,
+          "completion_rate": 1.0,
+          "pass": 180,
+          "review": 0,
+          "repair": 27,
+          "request_failures": 0,
+          "llm_pass_rate": 0.8695652173913043
+        },
+        "2": {
+          "expected": 215,
+          "completed": 215,
+          "completion_rate": 1.0,
+          "pass": 183,
+          "review": 0,
+          "repair": 32,
+          "request_failures": 0,
+          "llm_pass_rate": 0.8511627906976744
+        },
+        "3": {
+          "expected": 203,
+          "completed": 203,
+          "completion_rate": 1.0,
+          "pass": 155,
+          "review": 1,
+          "repair": 47,
+          "request_failures": 0,
+          "llm_pass_rate": 0.7635467980295566
+        },
+        "4": {
+          "expected": 201,
+          "completed": 201,
+          "completion_rate": 1.0,
+          "pass": 173,
+          "review": 0,
+          "repair": 28,
+          "request_failures": 0,
+          "llm_pass_rate": 0.8606965174129353
+        },
+        "5": {
+          "expected": 207,
+          "completed": 207,
+          "completion_rate": 1.0,
+          "pass": 168,
+          "review": 0,
+          "repair": 39,
+          "request_failures": 0,
+          "llm_pass_rate": 0.8115942028985508
+        }
+      },
+      "macro_average_llm_pass_rate": 0.8313131052860043,
+      "micro_average_llm_pass_rate": 0.8315585672797676,
+      "total_expected": 1033,
+      "total_completed": 1033,
+      "completion_rate": 1.0,
+      "total_pass": 859,
+      "total_review": 1,
+      "total_repair": 173,
+      "total_request_failures": 0
+    },
+    "QA": {
+      "stages": [
+        "qa",
+        "qa_answer_equivalence"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 200,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "2": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 200,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "3": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 199,
+          "review": 0,
+          "repair": 1,
+          "request_failures": 0,
+          "llm_pass_rate": 0.995
+        },
+        "4": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 196,
+          "review": 0,
+          "repair": 4,
+          "request_failures": 0,
+          "llm_pass_rate": 0.98
+        },
+        "5": {
+          "expected": 200,
+          "completed": 200,
+          "completion_rate": 1.0,
+          "pass": 198,
+          "review": 0,
+          "repair": 2,
+          "request_failures": 0,
+          "llm_pass_rate": 0.99
+        }
+      },
+      "macro_average_llm_pass_rate": 0.993,
+      "micro_average_llm_pass_rate": 0.993,
+      "total_expected": 1000,
+      "total_completed": 1000,
+      "completion_rate": 1.0,
+      "total_pass": 993,
+      "total_review": 0,
+      "total_repair": 7,
+      "total_request_failures": 0
+    },
+    "Golden Feedback": {
+      "stages": [
+        "golden_feedback"
+      ],
+      "per_story": {
+        "1": {
+          "expected": 100,
+          "completed": 100,
+          "completion_rate": 1.0,
+          "pass": 98,
+          "review": 0,
+          "repair": 2,
+          "request_failures": 0,
+          "llm_pass_rate": 0.98
+        },
+        "2": {
+          "expected": 100,
+          "completed": 100,
+          "completion_rate": 1.0,
+          "pass": 96,
+          "review": 0,
+          "repair": 4,
+          "request_failures": 0,
+          "llm_pass_rate": 0.96
+        },
+        "3": {
+          "expected": 100,
+          "completed": 100,
+          "completion_rate": 1.0,
+          "pass": 100,
+          "review": 0,
+          "repair": 0,
+          "request_failures": 0,
+          "llm_pass_rate": 1.0
+        },
+        "4": {
+          "expected": 100,
+          "completed": 100,
+          "completion_rate": 1.0,
+          "pass": 97,
+          "review": 0,
+          "repair": 3,
+          "request_failures": 0,
+          "llm_pass_rate": 0.97
+        },
+        "5": {
+          "expected": 100,
+          "completed": 100,
+          "completion_rate": 1.0,
+          "pass": 96,
+          "review": 0,
+          "repair": 4,
+          "request_failures": 0,
+          "llm_pass_rate": 0.96
+        }
+      },
+      "macro_average_llm_pass_rate": 0.974,
+      "micro_average_llm_pass_rate": 0.974,
+      "total_expected": 500,
+      "total_completed": 500,
+      "completion_rate": 1.0,
+      "total_pass": 487,
+      "total_review": 0,
+      "total_repair": 13,
+      "total_request_failures": 0
+    }
+  },
+  "overall": {
+    "stages": [
+      "preference",
+      "outline_scenario",
+      "outline_story",
+      "dialogue",
+      "dialogue_information",
+      "golden_memory",
+      "golden_memory_coverage",
+      "qa",
+      "qa_answer_equivalence",
+      "golden_feedback"
+    ],
+    "per_story": {
+      "1": {
+        "expected": 814,
+        "completed": 813,
+        "completion_rate": 0.9987714987714987,
+        "pass": 778,
+        "review": 2,
+        "repair": 33,
+        "request_failures": 1,
+        "llm_pass_rate": 0.956949569495695
+      },
+      "2": {
+        "expected": 822,
+        "completed": 822,
+        "completion_rate": 1.0,
+        "pass": 760,
+        "review": 10,
+        "repair": 52,
+        "request_failures": 0,
+        "llm_pass_rate": 0.9245742092457421
+      },
+      "3": {
+        "expected": 810,
+        "completed": 808,
+        "completion_rate": 0.9975308641975309,
+        "pass": 747,
+        "review": 6,
+        "repair": 55,
+        "request_failures": 2,
+        "llm_pass_rate": 0.9245049504950495
+      },
+      "4": {
+        "expected": 808,
+        "completed": 806,
+        "completion_rate": 0.9975247524752475,
+        "pass": 760,
+        "review": 7,
+        "repair": 39,
+        "request_failures": 2,
+        "llm_pass_rate": 0.9429280397022333
+      },
+      "5": {
+        "expected": 814,
+        "completed": 814,
+        "completion_rate": 1.0,
+        "pass": 755,
+        "review": 3,
+        "repair": 56,
+        "request_failures": 0,
+        "llm_pass_rate": 0.9275184275184275
+      }
+    },
+    "macro_average_llm_pass_rate": 0.9352950392914294,
+    "micro_average_llm_pass_rate": 0.9352695052916564,
+    "total_expected": 4068,
+    "total_completed": 4063,
+    "completion_rate": 0.9987708947885939,
+    "total_pass": 3800,
+    "total_review": 28,
+    "total_repair": 235,
+    "total_request_failures": 5
+  }
+}
